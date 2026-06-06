@@ -4,86 +4,95 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PPTX → PDF Dönüştürücü</title>
-
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/css/pptxjs.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/css/nv.d3.min.css">
-
 <style>
-  :root { --bg:#0f172a; --card:#1e293b; --accent:#6366f1; --text:#e2e8f0; }
+  :root { --bg:#0f172a; --card:#1e293b; --accent:#6366f1; --text:#e2e8f0; --ok:#22c55e; --err:#ef4444; }
   * { box-sizing:border-box; }
-  body {
-    margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif;
-    background:var(--bg); color:var(--text); min-height:100vh;
-  }
+  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
   header { text-align:center; padding:32px 16px 8px; }
   h1 { margin:0; font-size:1.6rem; }
   p.sub { color:#94a3b8; margin:8px 0 0; font-size:.95rem; }
-  .panel {
-    max-width:760px; margin:24px auto; background:var(--card);
-    border-radius:16px; padding:24px; box-shadow:0 8px 30px rgba(0,0,0,.4);
-  }
-  .drop {
-    border:2px dashed #475569; border-radius:12px; padding:40px 16px;
-    text-align:center; cursor:pointer; transition:.2s;
-  }
+  .panel { max-width:680px; margin:24px auto; background:var(--card); border-radius:16px; padding:24px; box-shadow:0 8px 30px rgba(0,0,0,.4); }
+  .drop { border:2px dashed #475569; border-radius:12px; padding:40px 16px; text-align:center; cursor:pointer; transition:.2s; }
   .drop.hover { border-color:var(--accent); background:rgba(99,102,241,.08); }
   .drop strong { color:var(--accent); }
   input[type=file] { display:none; }
-  .btn {
-    display:inline-block; margin-top:16px; padding:12px 22px; border:0;
-    border-radius:10px; background:var(--accent); color:#fff; font-size:1rem;
-    cursor:pointer; transition:.2s;
-  }
+  .field { margin-top:18px; }
+  .field label { display:block; font-size:.85rem; color:#94a3b8; margin-bottom:6px; }
+  .field input[type=password], .field input[type=text] { width:100%; padding:11px 12px; border-radius:10px; border:1px solid #475569; background:#0f172a; color:var(--text); font-size:.95rem; }
+  .btn { display:inline-block; margin-top:16px; padding:12px 22px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-size:1rem; cursor:pointer; transition:.2s; }
   .btn:disabled { opacity:.4; cursor:not-allowed; }
   .btn:not(:disabled):hover { background:#4f46e5; }
-  #status { margin-top:16px; min-height:1.4em; color:#94a3b8; font-size:.95rem; }
-  #render { background:#fff; margin:24px auto 0; border-radius:8px; overflow:auto; }
-  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; justify-content:center; }
+  .btn.ghost { background:#334155; }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  #status { margin-top:16px; min-height:1.4em; font-size:.95rem; color:#94a3b8; }
+  #status.ok { color:var(--ok); } #status.err { color:var(--err); }
+  .hint { font-size:.8rem; color:#64748b; margin-top:6px; }
+  .hint a { color:var(--accent); }
   footer { text-align:center; color:#64748b; font-size:.8rem; padding:24px; }
+  .saved { font-size:.8rem; color:var(--ok); margin-left:8px; }
 </style>
 </head>
 <body>
 <header>
   <h1>PPTX → PDF Dönüştürücü</h1>
-  <p class="sub">PowerPoint dosyanı seç, tarayıcıda PDF'e çevir. Dosya sunucuya gönderilmez.</p>
+  <p class="sub">PowerPoint dosyanı birebir PDF'e çevirir (CloudConvert motoru).</p>
 </header>
 
 <div class="panel">
+  <div class="field">
+    <label>CloudConvert API anahtarı <span id="keyState" class="saved"></span></label>
+    <input type="password" id="apiKey" placeholder="API anahtarını yapıştır (bir kez)" autocomplete="off">
+    <div class="hint">
+      Ücretsiz anahtar al:
+      <a href="https://cloudconvert.com/dashboard/api/v2/keys" target="_blank" rel="noopener">cloudconvert.com → API → Keys</a>.
+      Anahtar yalnızca bu tarayıcıda saklanır, hiçbir yere gönderilmez.
+    </div>
+  </div>
+
   <label class="drop" id="drop">
     <div>📂 <strong>Dosya seç</strong> ya da buraya sürükle</div>
-    <div class="sub" id="fileName">.pptx dosyası</div>
-    <input type="file" id="file" accept=".pptx">
+    <div class="sub" id="fileName">.pptx / .ppt dosyası</div>
+    <input type="file" id="file" accept=".pptx,.ppt">
   </label>
 
   <div class="row">
     <button class="btn" id="convert" disabled>PDF'e Dönüştür</button>
+    <button class="btn ghost" id="forget" type="button">Anahtarı unut</button>
   </div>
   <div id="status"></div>
 </div>
 
-<div id="render"></div>
-<footer>Tamamen tarayıcıda çalışır • PPTXjs + jsPDF</footer>
-
-<!-- bağımlılıklar -->
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/js/jszip.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/js/filereader.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/js/d3.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/js/nv.d3.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/js/pptxjs.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/js/divs2slides.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<footer>Birebir dönüştürme • CloudConvert API • Site: GitHub Pages</footer>
 
 <script>
+const KEY_STORE = 'cc_api_key';
+const apiKeyEl  = document.getElementById('apiKey');
+const keyState  = document.getElementById('keyState');
 const fileInput = document.getElementById('file');
 const drop      = document.getElementById('drop');
 const fileName  = document.getElementById('fileName');
 const convertBtn= document.getElementById('convert');
+const forgetBtn = document.getElementById('forget');
 const statusEl  = document.getElementById('status');
 let selectedFile = null;
 
-function setStatus(t){ statusEl.textContent = t; }
+// kayıtlı anahtarı yükle
+const saved = localStorage.getItem(KEY_STORE);
+if (saved) { apiKeyEl.value = saved; keyState.textContent = '✔ kayıtlı'; }
+
+apiKeyEl.addEventListener('input', ()=>{
+  const v = apiKeyEl.value.trim();
+  if (v) { localStorage.setItem(KEY_STORE, v); keyState.textContent = '✔ kayıtlı'; }
+  else { localStorage.removeItem(KEY_STORE); keyState.textContent = ''; }
+  refresh();
+});
+forgetBtn.addEventListener('click', ()=>{
+  localStorage.removeItem(KEY_STORE); apiKeyEl.value=''; keyState.textContent=''; refresh();
+  setStatus('Anahtar silindi.', '');
+});
+
+function setStatus(t, cls){ statusEl.textContent = t; statusEl.className = cls||''; }
+function refresh(){ convertBtn.disabled = !(selectedFile && apiKeyEl.value.trim()); }
 
 ['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('hover');}));
 ['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('hover');}));
@@ -91,74 +100,87 @@ drop.addEventListener('drop',ev=>{ if(ev.dataTransfer.files.length) pick(ev.data
 fileInput.addEventListener('change',()=>{ if(fileInput.files.length) pick(fileInput.files[0]); });
 
 function pick(f){
-  if(!f.name.toLowerCase().endsWith('.pptx')){ setStatus('Lütfen .pptx dosyası seç.'); return; }
-  selectedFile = f;
-  fileName.textContent = f.name;
-  convertBtn.disabled = false;
-  setStatus('');
+  if(!/\.pptx?$/i.test(f.name)){ setStatus('Lütfen .pptx veya .ppt dosyası seç.','err'); return; }
+  selectedFile = f; fileName.textContent = f.name; setStatus('',''); refresh();
 }
+
+const API = 'https://api.cloudconvert.com/v2';
 
 convertBtn.addEventListener('click', async ()=>{
-  if(!selectedFile) return;
+  const key = apiKeyEl.value.trim();
+  if(!key || !selectedFile) return;
   convertBtn.disabled = true;
-  setStatus('Slaytlar render ediliyor…');
-
-  const url = URL.createObjectURL(selectedFile);
-  const $r = $('#render');
-  $r.empty().html('<div id="result"></div>');
-
-  $('#result').pptxToHtml({
-    pptxFileUrl: url,
-    slidesScale: '100%',
-    slideMode: false,
-    keyBoardShortCut: false
-  });
-
-  // PPTXjs asenkron render eder; slaytların oluşmasını bekle
-  await waitForSlides();
-  setStatus('PDF oluşturuluyor…');
   try {
-    await buildPdf();
-    setStatus('Bitti ✔ PDF indirildi.');
+    setStatus('İş oluşturuluyor…','');
+    const inFmt = selectedFile.name.split('.').pop().toLowerCase();
+    const job = await api('POST','/jobs', key, {
+      tasks: {
+        'upload':  { operation:'import/upload' },
+        'convert': { operation:'convert', input:'upload', input_format:inFmt, output_format:'pdf', engine:'libreoffice' },
+        'export':  { operation:'export/url', input:'convert' }
+      }
+    });
+    const jobId = job.data.id;
+    const uploadTask = job.data.tasks.find(t=>t.name==='upload');
+
+    setStatus('Dosya yükleniyor…','');
+    await uploadFile(uploadTask.result.form, selectedFile);
+
+    setStatus('Dönüştürülüyor… (bu birkaç saniye sürebilir)','');
+    const exportTask = await waitForExport(jobId, key);
+
+    const out = exportTask.result.files[0];
+    setStatus('İndiriliyor…','');
+    const blob = await (await fetch(out.url)).blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = selectedFile.name.replace(/\.pptx?$/i,'') + '.pdf';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    setStatus('Bitti ✔ PDF indirildi.','ok');
   } catch(err){
     console.error(err);
-    setStatus('Hata: ' + err.message);
+    setStatus('Hata: ' + err.message, 'err');
+  } finally {
+    refresh();
   }
-  URL.revokeObjectURL(url);
-  convertBtn.disabled = false;
 });
 
-function waitForSlides(){
-  return new Promise(resolve=>{
-    let last=0, stable=0;
-    const t=setInterval(()=>{
-      const n=document.querySelectorAll('#result .slide').length;
-      if(n>0 && n===last){ stable++; } else { stable=0; }
-      last=n;
-      if(stable>=4){ clearInterval(t); resolve(); }   // ~1sn boyunca sabit kalınca hazır say
-    },250);
+async function api(method, path, key, body){
+  const res = await fetch(API+path, {
+    method,
+    headers: { 'Authorization':'Bearer '+key, 'Content-Type':'application/json' },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if(!res.ok){
+    let msg = res.status+' '+res.statusText;
+    try { const j = await res.json(); if(j.message) msg = j.message; } catch(_){}
+    if(res.status===401) msg = 'API anahtarı geçersiz (401).';
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+function uploadFile(form, file){
+  const fd = new FormData();
+  Object.entries(form.parameters).forEach(([k,v])=>fd.append(k,v));
+  fd.append('file', file);
+  return fetch(form.url, { method:'POST', body:fd }).then(r=>{
+    if(!r.ok) throw new Error('Yükleme başarısız ('+r.status+').');
   });
 }
 
-async function buildPdf(){
-  const slides = document.querySelectorAll('#result .slide');
-  if(!slides.length) throw new Error('Slayt bulunamadı.');
-  const { jsPDF } = window.jspdf;
-  let pdf;
-
-  for(let i=0;i<slides.length;i++){
-    setStatus(`PDF oluşturuluyor… (${i+1}/${slides.length})`);
-    const el = slides[i];
-    const canvas = await html2canvas(el,{scale:2,useCORS:true,backgroundColor:'#ffffff'});
-    const img = canvas.toDataURL('image/jpeg',0.92);
-    const w = canvas.width, h = canvas.height;
-    const orient = w>=h ? 'l' : 'p';
-    if(i===0){ pdf = new jsPDF({orientation:orient,unit:'px',format:[w,h]}); }
-    else { pdf.addPage([w,h],orient); }
-    pdf.addImage(img,'JPEG',0,0,w,h);
+async function waitForExport(jobId, key){
+  for(let i=0;i<120;i++){           // ~2 dk üst sınır
+    const j = await api('GET','/jobs/'+jobId, key);
+    if(j.data.status==='error') throw new Error('Dönüştürme başarısız oldu.');
+    const exp = j.data.tasks.find(t=>t.name==='export');
+    if(exp && exp.status==='finished' && exp.result && exp.result.files) return exp;
+    const conv = j.data.tasks.find(t=>t.name==='convert');
+    if(conv && conv.status==='error') throw new Error(conv.message||'Dönüştürme hatası.');
+    await new Promise(r=>setTimeout(r,1000));
   }
-  const base = selectedFile.name.replace(/\.pptx$/i,'');
-  pdf.save(base + '.pdf');
+  throw new Error('Zaman aşımı.');
 }
 </script>
 </body>
